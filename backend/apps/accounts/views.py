@@ -13,7 +13,14 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from .models import Institution, StudentAccount, UserProfile
+from .models import (
+    Institution,
+    StudentAccount,
+    UserProfile,
+    student_for_user,
+    student_id_for_user,
+    student_username,
+)
 from .permissions import (
     CanManageStudentAccounts,
     IsInstitutionAdministrator,
@@ -264,17 +271,29 @@ def student_login(request):
         if student is not None
         else None
     )
-    account = (
-        StudentAccount.objects.select_related("user").filter(student_id=student.pk).first()
-        if student is not None and normalized_name == expected_name
-        else None
-    )
-    if account is not None and UserProfile.objects.filter(user_id=account.user_id).exists():
-        account = None
-    user = account.user if account is not None else None
-    if user is None or not user.is_active:
+    if student is None or normalized_name != expected_name:
         _record_student_login_failure(request, student_identifier)
         return Response({"error": "Invalid credentials."}, status=status.HTTP_401_UNAUTHORIZED)
+
+    # The academic student record is the source of identity. Establish the
+    # minimal Django user required to hold the API token lazily, without
+    # requiring an administrator to provision a StudentAccount.
+    username = student_username(student.student_id)
+    user, _created = get_user_model().objects.get_or_create(
+        username=username,
+        defaults={
+            "first_name": student.first_name,
+            "last_name": student.last_name,
+            "is_active": True,
+        },
+    )
+    user.first_name = student.first_name
+    user.last_name = student.last_name
+    user.is_active = True
+    user.set_unusable_password()
+    user.save(
+        update_fields=["first_name", "last_name", "is_active", "password"]
+    )
 
     token = Token.objects.filter(user=user).first()
     if token is not None and timezone.now() - token.created > timedelta(hours=12):
@@ -518,7 +537,7 @@ def logout(request):
     user_role = UserProfile.objects.filter(user=request.user).values_list(
         "role", flat=True
     ).first()
-    if user_role is None and StudentAccount.objects.filter(user=request.user).exists():
+    if user_role is None and student_id_for_user(request.user) is not None:
         user_role = "student"
     AuditEvent.objects.create(
         user=request.user,
@@ -543,16 +562,10 @@ def current_user(request):
     except UserProfile.DoesNotExist:
         profile = None
 
-    student_account = getattr(user, "student_account", None)
-    if profile is None and student_account is not None:
-        from apps.students.models import Student
-
-        student = Student.objects.filter(
-            pk=student_account.student_id,
-            is_active=True,
-        ).first()
-        if student is None:
-            return Response({"error": "The linked student record is unavailable."}, status=403)
+    student = student_for_user(user)
+    if profile is None and student is not None:
+        if not student.is_active:
+            return Response({"error": "The student record is unavailable."}, status=403)
         return Response(
             {
                 "id": user.pk,

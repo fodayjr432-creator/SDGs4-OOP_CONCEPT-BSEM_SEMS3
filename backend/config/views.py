@@ -19,6 +19,7 @@ from apps.students.models import Student
 from apps.students.serializers import StudentSerializer
 from apps.credentials.models import Credential
 from apps.accounts.models import StudentAccount, UserProfile
+from apps.accounts.models import student_id_for_user
 from apps.accounts.permissions import (
     CanAccessResults,
     CanAccessStudents,
@@ -394,7 +395,7 @@ def student_detail(request, student_id):
 @permission_classes([IsLinkedStudent])
 def student_profile(request):
     student = Student.objects.select_related("programme").get(
-        pk=request.user.student_account.student_id
+        pk=student_id_for_user(request.user)
     )
     data = serialize_student(student)
     data["programme_code"] = student.programme.programme_code
@@ -432,7 +433,7 @@ def _student_examination_rows(student_id):
 @api_view(["GET"])
 @permission_classes([IsLinkedStudent])
 def student_examinations(request):
-    return Response(_student_examination_rows(request.user.student_account.student_id))
+    return Response(_student_examination_rows(student_id_for_user(request.user)))
 
 
 def _student_result_rows(student_id):
@@ -467,7 +468,7 @@ def _student_result_rows(student_id):
 @api_view(["GET"])
 @permission_classes([IsLinkedStudent])
 def student_results(request):
-    return Response(_student_result_rows(request.user.student_account.student_id))
+    return Response(_student_result_rows(student_id_for_user(request.user)))
 
 
 def _individual_student_report_data(student_id):
@@ -495,14 +496,14 @@ def _individual_student_report_data(student_id):
 @permission_classes([IsLinkedStudent])
 def student_report(request):
     return Response(
-        _individual_student_report_data(request.user.student_account.student_id)
+        _individual_student_report_data(student_id_for_user(request.user))
     )
 
 
 @api_view(["GET"])
 @permission_classes([IsLinkedStudent])
 def student_dashboard(request):
-    student_id = request.user.student_account.student_id
+    student_id = student_id_for_user(request.user)
     rows = _student_result_rows(student_id)
     report = _individual_student_report_data(student_id)
     return Response(
@@ -521,7 +522,7 @@ def student_dashboard(request):
 def student_credentials(request):
     from apps.credentials.serializers import serialize_credential
 
-    student_id = request.user.student_account.student_id
+    student_id = student_id_for_user(request.user)
     queryset = Credential.objects.filter(
         student_id=student_id,
         status=Credential.Status.ISSUED,

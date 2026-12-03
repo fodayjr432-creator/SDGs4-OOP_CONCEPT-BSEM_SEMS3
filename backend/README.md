@@ -762,7 +762,7 @@ Grade is calculated server-side: `percentage = score * 100 / maximum_score`. Bou
 
 ### Student Access Restrictions
 
-- Administrators or staff with `manage_student_accounts` provision a passwordless login for an existing active student.
+- Student login authenticates directly against the existing active academic student record; no `StudentAccount` provisioning is required. The backend lazily creates the minimal token-holding Django user on first login.
 - Student login requires only the registered full name and admission number. New student users have unusable Django passwords; no password is requested or generated.
 - The Django-managed `StudentAccount` maps one Django user to one external student primary key. Active-record checks occur during authentication and every student API permission check.
 - Student endpoints do not accept student selectors; each queryset is scoped from the authenticated mapping. Administrative APIs remain unavailable to students.

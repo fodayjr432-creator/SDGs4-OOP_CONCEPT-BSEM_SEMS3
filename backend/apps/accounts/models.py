@@ -87,6 +87,36 @@ class StudentAccount(models.Model):
     )
     student_id = models.PositiveIntegerField(unique=True)
 
+
+STUDENT_USERNAME_PREFIX = "derms-student-"
+
+
+def student_username(student_id):
+    return f"{STUDENT_USERNAME_PREFIX}{student_id}"
+
+
+def student_id_for_user(user):
+    if user is None:
+        return None
+    account = getattr(user, "student_account", None)
+    if account is not None:
+        return account.student_id
+    username = getattr(user, "username", "") or ""
+    if username.startswith(STUDENT_USERNAME_PREFIX):
+        suffix = username[len(STUDENT_USERNAME_PREFIX):]
+        if suffix.isdigit():
+            return int(suffix)
+    return None
+
+
+def student_for_user(user):
+    student_id = student_id_for_user(user)
+    if student_id is None:
+        return None
+    from apps.students.models import Student
+
+    return Student.objects.filter(pk=student_id).first()
+
     class Meta:
         db_table = "accounts_studentaccount"
 

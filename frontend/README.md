@@ -99,7 +99,7 @@ Modal dialogs for create/edit operations:
 
 1. `LoginWindow` is the administrator/staff sign-in screen. First-time institution setup remains here, and a "Student sign in" link opens the dedicated `StudentLoginWindow` (full name, student ID, Sign In only).
 2. Administrators/staff use username/password at `POST /api/auth/login/`; students use only registered full name and admission number at `POST /api/auth/student-login/`.
-3. Both flows receive the existing DRF token. Student account provisioning requires no password and is performed by an administrator or authorized staff member from the existing student-management view; no student self-registration is available.
+3. Both flows receive the existing DRF token. Student login requires no separate account provisioning and no password; the existing academic student record is the source of identity, and no student self-registration is available.
 4. `AppState` loads global reference data only for non-student sessions with academic-read capability. Student sessions call only the student-owned profile, examination, result, dashboard, report, and credential APIs.
 5. `MainWindow` constructs only pages available to the account role/capabilities. Students see the own-record academic portal (including a Credentials tab); administrative pages are not instantiated for them.
 6. On logout, `ApiClient.logout()` revokes the token and returns to `LoginWindow`.

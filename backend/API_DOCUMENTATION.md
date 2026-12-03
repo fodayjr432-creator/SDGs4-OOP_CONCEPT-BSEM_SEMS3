@@ -17,10 +17,10 @@ All protected endpoints use `Authorization: Token <token>`. Administrators have 
 | PATCH | `/api/auth/admins/<user_id>/` | Activate or deactivate an administrator | Institution administrator |
 | GET/POST | `/api/auth/staff/` | List or create staff accounts | Institution administrator |
 | PATCH | `/api/auth/staff/<user_id>/` | Assign capabilities or activate/deactivate staff | Institution administrator |
-| GET/POST | `/api/students/<student_id>/account/` | Inspect or provision a login for an existing student | Administrator or staff with `manage_student_accounts` |
+| GET/POST | `/api/students/<student_id>/account/` | Optional/legacy inspection or provisioning of a login for an existing student | Administrator or staff with `manage_student_accounts` |
 | DELETE | `/api/students/<student_id>/account/` | Revoke a student login without deleting the student | Institution administrator |
 
-Student account provisioning creates a Django user with an unusable password and a one-to-one mapping to the existing external student primary key. It never creates or modifies an academic student row and requires no password. Student login accepts only `full_name` and `student_id`; passwords in these requests are rejected. Login checks the active student record and mapping, then issues the existing expiring DRF token. Attempts are rate-limited per IP and failed student identifier; repeated failures are counted in the existing audit table.
+Student login authenticates directly against the existing academic `students` record; no `StudentAccount` provisioning is required. On the first successful login the backend lazily establishes the minimal Django user needed to hold the API token (deterministic `derms-student-<student_id>` username, unusable password) and never creates or modifies an academic student row. Student login accepts only `full_name` and `student_id`; passwords in these requests are rejected. Login verifies the active student record and the normalized name/admission match, then issues the existing expiring DRF token. Attempts are rate-limited per IP and failed student identifier; repeated failures are counted in the existing audit table. The `/api/students/<student_id>/account/` endpoints remain for backward compatibility but are no longer required for login.
 
 New staff accounts default to no capabilities unless `permissions` is supplied. Existing staff profiles retain the documented legacy bundle until an administrator explicitly configures them.
 

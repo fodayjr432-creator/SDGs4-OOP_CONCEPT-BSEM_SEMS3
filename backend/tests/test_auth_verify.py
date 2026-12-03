@@ -489,9 +489,9 @@ class AuthAndStudentApiTests(TestCase):
         self.assertEqual(deleted.status_code, 204)
 
         cache.clear()
-        user = get_user_model().objects.get(username=f"derms-student-{first_id}")
-        user.is_active = False
-        user.save(update_fields=["is_active"])
+        student = Student.objects.get(pk=first_id)
+        student.is_active = False
+        student.save(update_fields=["is_active"])
         inactive = self.client.post(
             "/api/auth/student-login/",
             {

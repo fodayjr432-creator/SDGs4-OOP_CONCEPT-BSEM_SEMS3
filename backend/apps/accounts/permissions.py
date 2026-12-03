@@ -172,23 +172,20 @@ class CanManageStudentAccounts(CapabilityPermission):
 
 
 class IsLinkedStudent(BasePermission):
-    message = "An active linked student account is required."
+    message = "An active student record is required."
 
     def has_permission(self, request, view):
         if not request.user or not request.user.is_authenticated or not request.user.is_active:
             return False
         if UserProfile.objects.filter(user_id=request.user.pk).exists():
             return False
-        try:
-            student_account = request.user.student_account
-        except AttributeError:
-            return False
+        from apps.accounts.models import student_id_for_user
         from apps.students.models import Student
 
-        return Student.objects.filter(
-            pk=student_account.student_id,
-            is_active=True,
-        ).exists()
+        student_id = student_id_for_user(request.user)
+        if student_id is None:
+            return False
+        return Student.objects.filter(pk=student_id, is_active=True).exists()
 
 
 class IsInstitutionAdministrator(BasePermission):
