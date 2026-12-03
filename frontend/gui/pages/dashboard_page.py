@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from gui.styles.theme import palette, theme_signal
+from gui.styles.theme import input_palette, palette, theme_signal
 from gui.components.stat_card import StatCard
 from gui.components.data_table import DataTable
 from api_client import ApiError
@@ -57,6 +57,7 @@ class GradeDelegate(QStyledItemDelegate):
         painter.save()
         painter.setRenderHint(painter.RenderHint.Antialiasing)
         p = palette()
+        ip = input_palette()
         font = painter.font()
         font.setBold(True)
         font.setPointSize(10)
@@ -164,6 +165,13 @@ class DashboardPage(QWidget):
             "View Reports": "Reports",
         }
         for title in targets:
+            capability = {
+                "Add Student": "manage_students",
+                "Record Result": "manage_results",
+                "View Reports": "view_reports",
+            }[title]
+            if not self.state.has_capability(capability):
+                continue
             button = QPushButton(title)
             button.setObjectName("secondary")
             button.setMinimumHeight(42)
@@ -300,15 +308,16 @@ class DashboardPage(QWidget):
         dialog.setWindowTitle("Edit Institution Name")
         dialog.setMinimumWidth(420)
         p = palette()
+        ip = input_palette()
         dialog.setStyleSheet(f"""
             QDialog {{ background: {p['bg']}; color: {p['text']}; }}
             QLabel {{ color: {p['text']}; }}
             QLineEdit {{
-                background: {p['card']};
-                border: 1px solid {p['border']};
+                background: {ip['background']};
+                border: 1px solid {ip['border']};
                 border-radius: 8px;
                 padding: 8px;
-                color: {p['text']};
+                color: {ip['text']};
                 min-height: 36px;
             }}
             QLineEdit:focus {{ border: 2px solid {p['primary']}; }}

@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "apps.examinations.apps.ExaminationsConfig",
     "apps.results.apps.ResultsConfig",
     "apps.audit.apps.AuditConfig",
+    "apps.credentials.apps.CredentialsConfig",
 ]
 
 MIDDLEWARE = [
@@ -78,6 +79,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "login": "20/hour",
+        "student_login": "5/hour",
         "registration": "5/hour",
     },
 }

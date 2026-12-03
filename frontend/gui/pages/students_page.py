@@ -138,12 +138,21 @@ class StudentsPage(QWidget):
         self.delete_button = QPushButton("Delete")
         self.delete_button.setObjectName("danger")
         self.delete_button.clicked.connect(self.delete_student)
-        can_delete = state.account.get("role") in {
-            "admin",
-            "institution_admin",
-        }
-        self.delete_button.setVisible(can_delete)
-        for button in (self.add_button, self.edit_button, self.delete_button):
+        self.add_button.setVisible(bool(state.has_capability("manage_students")))
+        self.edit_button.setVisible(bool(state.has_capability("manage_students")))
+        self.delete_button.setVisible(bool(state.has_capability("delete_students")))
+        self.account_button = QPushButton("Create Login")
+        self.account_button.setObjectName("secondary")
+        self.account_button.clicked.connect(self.create_login_account)
+        self.account_button.setVisible(
+            bool(state.has_capability("manage_student_accounts"))
+        )
+        for button in (
+            self.add_button,
+            self.edit_button,
+            self.delete_button,
+            self.account_button,
+        ):
             toolbar.addWidget(button)
         layout.addLayout(toolbar)
 
@@ -181,7 +190,12 @@ class StudentsPage(QWidget):
         self.search.setEnabled(not busy)
         self.programme_filter.setEnabled(not busy)
         self.refresh_button.setEnabled(not busy)
-        for button in (self.add_button, self.edit_button, self.delete_button):
+        for button in (
+            self.add_button,
+            self.edit_button,
+            self.delete_button,
+            self.account_button,
+        ):
             button.setEnabled(not busy)
 
     def _api_task_finished(self):
@@ -334,3 +348,17 @@ class StudentsPage(QWidget):
                 lambda _deleted: self._student_saved("Student record deleted."),
                 self._show_error,
             )
+
+    def create_login_account(self):
+        record = self.selected_record()
+        if record is None:
+            return
+        self._run_api_task(
+            lambda: self.state.api.provision_student_account(record["id"]),
+            lambda _account: QMessageBox.information(
+                self,
+                "Student Login",
+                f"A login account was created for {record['name']}. They can sign in with their registered name and student ID.",
+            ),
+            self._show_error,
+        )

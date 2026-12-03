@@ -107,9 +107,33 @@ def palette(name=None):
     return PALETTES.get(name, PALETTES[_DEFAULT_THEME])
 
 
+def input_palette(name=None):
+    """Return contrasting colors for form controls in every theme."""
+    name = _CURRENT_THEME if name is None else name
+    p = palette(name)
+    if name in ("Dark Sidebar", "Night"):
+        return {
+            "background": "#FFFFFF",
+            "text": "#172033",
+            "placeholder": "#64748B",
+            "border": "#CBD5E1",
+            "disabled": "#E5E7EB",
+            "disabled_text": "#64748B",
+        }
+    return {
+        "background": "#FFFFFF",
+        "text": p["text"],
+        "placeholder": p["muted"],
+        "border": p["border"],
+        "disabled": "#F1F5F9",
+        "disabled_text": p["muted"],
+    }
+
+
 def build_qss(name=_DEFAULT_THEME) -> str:
     """Render the global stylesheet from the given theme palette."""
     p = palette(name)
+    ip = input_palette(name)
     return f"""
 * {{
     font-family: "Segoe UI";
@@ -160,16 +184,41 @@ QPushButton#danger {{
     padding: 9px 16px;
     font-weight: 600;
 }}
-QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QTextEdit {{
-    background: {p['card']};
-    border: 1px solid {p['border']};
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QDateTimeEdit,
+QTextEdit, QPlainTextEdit {{
+    background: {ip['background']};
+    border: 1px solid {ip['border']};
     border-radius: 8px;
     padding: 8px;
-    color: {p['text']};
+    color: {ip['text']};
+    selection-background-color: {p['primary']};
+    selection-color: white;
 }}
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus,
-QDoubleSpinBox:focus, QDateEdit:focus, QTextEdit:focus {{
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus,
+QDateEdit:focus, QDateTimeEdit:focus, QTextEdit:focus, QPlainTextEdit:focus {{
     border: 2px solid {p['primary']};
+}}
+QLineEdit::placeholder, QTextEdit::placeholder, QPlainTextEdit::placeholder {{
+    color: {ip['placeholder']};
+}}
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled,
+QDoubleSpinBox:disabled, QDateEdit:disabled, QDateTimeEdit:disabled,
+QTextEdit:disabled, QPlainTextEdit:disabled {{
+    background: {ip['disabled']};
+    color: {ip['disabled_text']};
+    border: 1px solid {ip['border']};
+}}
+QComboBox::drop-down {{
+    border: none;
+    width: 24px;
+}}
+QComboBox QAbstractItemView {{
+    background: {ip['background']};
+    color: {ip['text']};
+    border: 1px solid {ip['border']};
+    selection-background-color: {p['primary']};
+    selection-color: white;
+    outline: none;
 }}
 QFrame#card {{
     background: {p['card']};

@@ -1,10 +1,12 @@
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.db import connection
 from django.test import TestCase
+from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
-from apps.academics.models import AcademicYear, Module, Programme
-from apps.accounts.models import Institution, UserProfile
+from apps.academics.models import AcademicYear, Module, Programme, ProgrammeModule
+from apps.accounts.models import Institution, StudentAccount, UserProfile
 from apps.examinations.models import Examination
 from apps.results.models import ExamResult
 from apps.students.models import Student
@@ -14,6 +16,7 @@ TEST_MODELS = (
     AcademicYear,
     Programme,
     Module,
+    ProgrammeModule,
     Student,
     Examination,
     ExamResult,
@@ -36,6 +39,7 @@ class AuthAndStudentApiTests(TestCase):
                 editor.delete_model(model)
 
     def setUp(self):
+        cache.clear()
         self.user = get_user_model().objects.create_user(
             username="student-api-test",
             password="test-only-password",
@@ -279,3 +283,241 @@ class AuthAndStudentApiTests(TestCase):
         self.assertEqual(logout.status_code, 200)
         self.assertEqual(self.client.get("/api/students/").status_code, 401)
         self.assertTrue(token)
+
+    def test_student_login_is_linked_and_student_endpoints_are_isolated(self):
+        self.login()
+        first = self.client.post(
+            "/api/students/",
+            self.student_payload(),
+            format="json",
+        )
+        second = self.client.post(
+            "/api/students/",
+            self.student_payload(
+                admission_number="TEST-002",
+                first_name="Other",
+                last_name="Student",
+            ),
+            format="json",
+        )
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertEqual(second.status_code, 201, second.data)
+        first_id = first.data["student_id"]
+        second_id = second.data["student_id"]
+
+        for student_id in (first_id, second_id):
+            provisioned = self.client.post(
+                f"/api/students/{student_id}/account/",
+                {},
+                format="json",
+            )
+            self.assertEqual(provisioned.status_code, 201, provisioned.data)
+            student_user = get_user_model().objects.get(
+                username=f"derms-student-{student_id}"
+            )
+            self.assertFalse(student_user.has_usable_password())
+
+        year = AcademicYear.objects.create(
+            year_name="2097/2098",
+            start_date="2097-01-01",
+            end_date="2098-01-01",
+            is_current=False,
+        )
+        module = Module.objects.create(
+            module_code="OWN101",
+            module_name="Ownership Test Module",
+        )
+        ProgrammeModule.objects.create(programme=self.programme, module=module)
+        examination = Examination.objects.create(
+            examination_code="OWN-EXAM",
+            examination_title="Ownership Test",
+            module=module,
+            academic_year=year,
+            examination_type=Examination.ExaminationType.FINAL,
+            status=Examination.Status.COMPLETED,
+        )
+        draft_examination = Examination.objects.create(
+            examination_code="OWN-DRAFT",
+            examination_title="Draft Test",
+            module=module,
+            academic_year=year,
+            examination_type=Examination.ExaminationType.FINAL,
+            status=Examination.Status.DRAFT,
+        )
+        ExamResult.objects.create(
+            student_id=first_id,
+            examination=examination,
+            score=80,
+            grade="A",
+        )
+        ExamResult.objects.create(
+            student_id=second_id,
+            examination=examination,
+            score=45,
+            grade="D",
+        )
+
+        bad_name = self.client.post(
+            "/api/auth/student-login/",
+            {
+                "full_name": "Wrong Student",
+                "student_id": "TEST-001",
+            },
+            format="json",
+        )
+        self.assertEqual(bad_name.status_code, 401)
+        bad_id = self.client.post(
+            "/api/auth/student-login/",
+            {
+                "full_name": "Test Student",
+                "student_id": "TEST-999",
+            },
+            format="json",
+        )
+        self.assertEqual(bad_id.status_code, 401)
+        mismatched_pair = self.client.post(
+            "/api/auth/student-login/",
+            {
+                "full_name": "Test Student",
+                "student_id": "TEST-002",
+            },
+            format="json",
+        )
+        self.assertEqual(mismatched_pair.status_code, 401)
+
+        password_payload = self.client.post(
+            "/api/auth/student-login/",
+            {
+                "full_name": "Test Student",
+                "student_id": "TEST-001",
+                "password": "must-not-be-used",
+            },
+            format="json",
+        )
+        self.assertEqual(password_payload.status_code, 401)
+
+        login = self.client.post(
+            "/api/auth/student-login/",
+            {
+                "full_name": " Test   Student ",
+                "student_id": "test-001",
+            },
+            format="json",
+        )
+        self.assertEqual(login.status_code, 200, login.data)
+        self.assertEqual(login.data["role"], "student")
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Token {login.data['token']}"
+        )
+
+        own_profile = self.client.get("/api/student/profile/?student_id=2")
+        self.assertEqual(own_profile.status_code, 200, own_profile.data)
+        self.assertEqual(own_profile.data["admission_number"], "TEST-001")
+        own_results = self.client.get("/api/student/results/?student=2")
+        self.assertEqual(own_results.status_code, 200, own_results.data)
+        self.assertEqual(len(own_results.data), 1)
+        self.assertEqual(own_results.data[0]["score"], "80.00")
+        self.assertEqual(own_results.data[0]["semester"], "1")
+        examinations = self.client.get("/api/student/examinations/")
+        self.assertEqual(examinations.status_code, 200, examinations.data)
+        self.assertEqual(
+            [item["examination_id"] for item in examinations.data],
+            [examination.pk],
+        )
+        self.assertEqual(examinations.data[0]["semester"], "1")
+        dashboard = self.client.get("/api/student/dashboard/")
+        self.assertEqual(dashboard.status_code, 200, dashboard.data)
+        self.assertEqual(dashboard.data["result_count"], 1)
+        self.assertEqual(dashboard.data["recent_results"][0]["result_id"], ExamResult.objects.get(student_id=first_id).pk)
+        report = self.client.get("/api/student/reports/")
+        self.assertEqual(report.status_code, 200, report.data)
+        self.assertEqual(report.data["student_id"], "TEST-001")
+        self.assertEqual(len(report.data["results"]), 1)
+
+        self.assertEqual(self.client.get(f"/api/students/{second_id}/").status_code, 403)
+        self.assertEqual(self.client.get("/api/results/?student=2").status_code, 403)
+        self.assertEqual(self.client.get("/api/reports/").status_code, 403)
+        self.assertEqual(self.client.get("/api/audit-logs/").status_code, 403)
+        self.assertEqual(self.client.get("/api/programmes/").status_code, 403)
+        self.assertEqual(self.client.get("/api/examinations/").status_code, 403)
+        self.assertEqual(self.client.get("/api/auth/staff/").status_code, 403)
+        self.assertEqual(
+            self.client.patch(
+                "/api/auth/institution/",
+                {"institution_name": "Unauthorized"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/results/",
+                {"student_id": second_id, "examination_id": examination.pk, "score": 99},
+                format="json",
+            ).status_code,
+            403,
+        )
+
+        student_logout = self.client.post("/api/auth/logout/")
+        self.assertEqual(student_logout.status_code, 200)
+        self.assertEqual(self.client.get("/api/student/profile/").status_code, 401)
+
+        self.client.credentials()
+        self.login()
+        third = self.client.post(
+            "/api/students/",
+            self.student_payload(admission_number="TEST-003"),
+            format="json",
+        )
+        self.assertEqual(third.status_code, 201, third.data)
+        third_id = third.data["student_id"]
+        third_account = self.client.post(
+            f"/api/students/{third_id}/account/",
+            {},
+            format="json",
+        )
+        self.assertEqual(third_account.status_code, 201, third_account.data)
+        third_user = get_user_model().objects.get(username=f"derms-student-{third_id}")
+        third_token = Token.objects.create(user=third_user)
+        blocked_delete = self.client.delete(f"/api/students/{third_id}/")
+        self.assertEqual(blocked_delete.status_code, 409)
+        revoked = self.client.delete(f"/api/students/{third_id}/account/")
+        self.assertEqual(revoked.status_code, 204)
+        self.assertFalse(StudentAccount.objects.filter(student_id=third_id).exists())
+        self.assertFalse(Token.objects.filter(key=third_token.key).exists())
+        deleted = self.client.delete(f"/api/students/{third_id}/")
+        self.assertEqual(deleted.status_code, 204)
+
+        cache.clear()
+        user = get_user_model().objects.get(username=f"derms-student-{first_id}")
+        user.is_active = False
+        user.save(update_fields=["is_active"])
+        inactive = self.client.post(
+            "/api/auth/student-login/",
+            {
+                "full_name": "Test Student",
+                "student_id": "TEST-001",
+            },
+            format="json",
+        )
+        self.assertEqual(inactive.status_code, 401)
+
+    def test_student_login_rate_limits_repeated_identity_attempts(self):
+        payload = {
+            "full_name": "Unknown Student",
+            "student_id": "UNKNOWN-001",
+        }
+        for _ in range(5):
+            response = self.client.post(
+                "/api/auth/student-login/",
+                payload,
+                format="json",
+            )
+            self.assertEqual(response.status_code, 401)
+
+        limited = self.client.post(
+            "/api/auth/student-login/",
+            payload,
+            format="json",
+        )
+        self.assertEqual(limited.status_code, 429)

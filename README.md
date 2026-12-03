@@ -29,8 +29,11 @@ The backend's academic ORM models map the existing PostgreSQL schema and use unm
 ## Current functionality and limitations
 
 - The desktop supports one-time institution administrator registration and signs in through the backend login endpoint using a DRF token.
-- All desktop pages (Dashboard, Students, Programmes, Modules, Examinations, Results, Reports) now communicate with the Django REST API through the `AppState` service layer. Network work runs in a background thread.
-- The API prevents deletion when examination results refer to a student.
+- Students sign in through a dedicated read-only student portal using only their registered full name and student ID; the backend verifies the existing student record and account mapping and scopes every query to that student.
+- All desktop pages (Dashboard, Students, Programmes, Modules, Examinations, Results, Reports, Credentials) communicate with the Django REST API through the `AppState` service layer. Network work runs in a background thread.
+- Student examination and result views are organised by semester and academic year.
+- The API prevents deletion when examination results or academic credentials refer to a student.
+- Academic credentials/certificates are maintained by administrators in the Django-managed `credentials` table and are read-only for students.
 - The console mode uses JSON data in `frontend/`, not PostgreSQL.
 - Public registration is limited to the first institution administrator. Further administrator provisioning and activation changes require an authenticated institution administrator. There are no default or demonstration credentials.
 - Automated tests pass for both frontend and backend. The opt-in live PostgreSQL workflow test is documented in `frontend/README.md`.

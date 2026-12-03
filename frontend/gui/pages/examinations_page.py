@@ -146,14 +146,11 @@ class ExaminationsPage(QWidget):
         self.delete_button = QPushButton("Delete")
         self.delete_button.setObjectName("danger")
         self.delete_button.clicked.connect(self.delete_examination)
-        for button in (
-            self.add_button,
-            self.edit_button,
-            self.questions_button,
-            self.delete_button,
-        ):
-            button.setVisible(state.is_admin)
+        for button in (self.add_button, self.edit_button, self.delete_button):
+            button.setVisible(state.has_capability("manage_examinations"))
             toolbar.addWidget(button)
+        self.questions_button.setVisible(state.has_capability("manage_questions"))
+        toolbar.addWidget(self.questions_button)
         layout.addLayout(toolbar)
         self.table = DataTable(("Code", "Title", "Module", "Acad. Year", "Type", "Max Marks",
                                 "Duration", "Status"))

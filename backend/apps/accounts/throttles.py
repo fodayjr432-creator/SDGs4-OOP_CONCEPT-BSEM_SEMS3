@@ -13,5 +13,9 @@ class LoginRateThrottle(IpRateThrottle):
     scope = "login"
 
 
+class StudentLoginThrottle(IpRateThrottle):
+    scope = "student_login"
+
+
 class RegistrationRateThrottle(IpRateThrottle):
     scope = "registration"

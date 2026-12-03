@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (
 
 from gui.api_worker import ApiWorker
 from gui.app_state import AppState
-from gui.styles.theme import PALETTES
+from gui.styles.theme import PALETTES, input_palette, palette, theme_signal
 from gui.windows.registration_window import RegistrationWindow
 from api_client import ApiClient, ApiError
 
@@ -358,11 +358,77 @@ class LoginWindow(QWidget):
         self.account = None
         self._worker = None
         self._authentication_available = False
+        self._registration_open = False
         self._apply_styles()
+        theme_signal.changed.connect(self._apply_styles)
         self._build_ui()
 
     def _apply_styles(self):
-        self.setStyleSheet(_LOGIN_QSS)
+        p = palette()
+        ip = input_palette()
+        qss = _LOGIN_QSS
+        replacements = {
+            BG_LEFT: p["brand_panel_bg"],
+            BG_RIGHT: p["card"],
+            CARD_SURFACE: p["card"],
+            BORDER: p["border"],
+            INPUT_BORDER: p["border"],
+            PRIMARY: p["primary"],
+            PRIMARY_HOVER: p["primary_hover"],
+            PRIMARY_PRESSED: p["primary_pressed"],
+            TEXT_DARK: p["text"],
+            TEXT_DARK2: p["text"],
+            MUTED: p["muted"],
+            MUTED2: p["muted"],
+            LABEL_COLOR: p["text"],
+            ILLUSTRATION_BG: p["tint_bg"],
+            GREEN: p["success"],
+            ERROR: p["danger"],
+        }
+        for old, new in replacements.items():
+            qss = qss.replace(old, new)
+        qss += f"""
+QTabWidget#loginModeTabs::pane {{
+    border: 1px solid {p['border']};
+    border-radius: 8px;
+    top: -1px;
+}}
+QTabBar::tab {{
+    background: {p['tint_bg']};
+    color: {p['muted']};
+    border: 1px solid {p['border']};
+    padding: 8px 11px;
+    min-height: 22px;
+}}
+QTabBar::tab:selected {{
+    background: {p['card']};
+    color: {p['primary']};
+    font-weight: 600;
+    border-bottom-color: {p['card']};
+}}
+QLineEdit#usernameInput {{
+    background: {ip['background']};
+    border: 1px solid {ip['border']};
+    color: {ip['text']};
+}}
+QLineEdit#usernameInput:disabled {{
+    background: {ip['disabled']};
+    color: {ip['disabled_text']};
+}}
+QLineEdit#usernameInput::placeholder,
+QLineEdit#passwordInput::placeholder {{
+    color: {ip['placeholder']};
+}}
+QFrame#passwordWrapper {{
+    background: {ip['background']};
+    border: 1px solid {ip['border']};
+}}
+QLineEdit#passwordInput {{
+    background: transparent;
+    color: {ip['text']};
+}}
+"""
+        self.setStyleSheet(qss)
 
     def _build_ui(self):
         root = QHBoxLayout(self)
@@ -459,11 +525,11 @@ class LoginWindow(QWidget):
         self.username.returnPressed.connect(lambda: self.password.setFocus())
         self.username.textChanged.connect(self._clear_username_error)
         card_layout.addWidget(self.username)
-        card_layout.addSpacing(17)
+        card_layout.addSpacing(15)
 
-        password_label = QLabel("Password")
-        password_label.setObjectName("fieldLabel")
-        card_layout.addWidget(password_label)
+        self.password_label = QLabel("Password")
+        self.password_label.setObjectName("fieldLabel")
+        card_layout.addWidget(self.password_label)
         card_layout.addSpacing(7)
 
         self.password_wrapper = QFrame()
@@ -515,6 +581,16 @@ class LoginWindow(QWidget):
         self.registration_button.setEnabled(False)
         card_layout.addWidget(
             self.registration_button,
+            0,
+            Qt.AlignmentFlag.AlignHCenter,
+        )
+
+        self.student_login_button = QPushButton("Student sign in")
+        self.student_login_button.setObjectName("registrationLink")
+        self.student_login_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.student_login_button.clicked.connect(self.open_student_login)
+        card_layout.addWidget(
+            self.student_login_button,
             0,
             Qt.AlignmentFlag.AlignHCenter,
         )
@@ -578,15 +654,18 @@ class LoginWindow(QWidget):
         self.registration_button.setEnabled(True)
 
     def _registration_status_received(self, result):
-        registration_open = (
+        self._registration_open = (
             isinstance(result, dict) and result.get("registration_open") is True
         )
-        self.registration_button.setVisible(registration_open)
-        self.registration_button.setEnabled(registration_open)
+        self._update_registration_link()
 
     def _registration_status_failed(self, _message):
-        self.registration_button.setVisible(True)
-        self.registration_button.setEnabled(True)
+        self._registration_open = True
+        self._update_registration_link()
+
+    def _update_registration_link(self):
+        self.registration_button.setVisible(self._registration_open)
+        self.registration_button.setEnabled(self._registration_open)
 
     def open_registration(self):
         if self._processing:
@@ -596,6 +675,25 @@ class LoginWindow(QWidget):
         if dialog.exec():
             self.username.setFocus()
         self.setup_requested.emit(self.api)
+
+    def open_student_login(self):
+        if self._processing:
+            return
+        from gui.windows.student_login_window import StudentLoginWindow
+
+        self.student_login_window = StudentLoginWindow()
+        self.student_login_window.staff_login_requested.connect(
+            self._show_login_again
+        )
+        self.student_login_window.show()
+        self.hide()
+
+    def _show_login_again(self):
+        window = getattr(self, "student_login_window", None)
+        if window is not None:
+            window.close()
+            self.student_login_window = None
+        self.show()
 
     def _registration_completed(self):
         self.registration_button.setVisible(False)
@@ -668,8 +766,6 @@ class LoginWindow(QWidget):
         self.password.setEnabled(False)
         self.password_toggle.setEnabled(False)
         self._set_status("Checking your sign-in details…")
-        username = self.username.text().strip()
-        password = self.password.text()
         self._start_worker(
             lambda: self._authenticate_and_load(username, password),
             self._login_succeeded,

@@ -50,6 +50,32 @@ class ApiClientTests(unittest.TestCase):
                 self.client.login("user", "password")
         self.assertIsNone(self.client.token)
 
+    def test_student_login_sends_only_name_and_student_id(self):
+        with patch.object(
+            self.client._session,
+            "request",
+            return_value=response(200, {"token": "student-token"}),
+        ) as request:
+            account = self.client.student_login("Test Student", "STU-001")
+
+        self.assertEqual(account["token"], "student-token")
+        self.assertEqual(self.client.token, "student-token")
+        self.assertEqual(
+            request.call_args.kwargs["json"],
+            {"full_name": "Test Student", "student_id": "STU-001"},
+        )
+
+    def test_student_account_provisioning_sends_no_password(self):
+        with patch.object(
+            self.client,
+            "post",
+            return_value={"student_id": 1, "is_active": True},
+        ) as post:
+            result = self.client.provision_student_account(1)
+
+        self.assertEqual(result["student_id"], 1)
+        post.assert_called_once_with("/api/students/1/account/", {})
+
     def test_institution_registration_sends_all_required_fields(self):
         payload = {
             "institution_name": "Example University",

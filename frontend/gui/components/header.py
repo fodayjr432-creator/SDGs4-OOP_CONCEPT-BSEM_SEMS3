@@ -1,10 +1,11 @@
 from PyQt6.QtCore import QSettings, Qt
 from PyQt6.QtWidgets import QApplication, QComboBox, QHBoxLayout, QLabel, QWidget
 
-from gui.styles.theme import apply_theme, palette, theme_signal
+from gui.styles.theme import apply_theme, input_palette, palette, theme_signal
 
 
 def _header_qss(p):
+    ip = input_palette()
     return f"""
 QWidget#header {{
     background: {p['card']};
@@ -34,9 +35,9 @@ QLabel#userBadge {{
     padding: 0 6px;
 }}
 QWidget#header QComboBox#themeCombo {{
-    background: {p['card']};
-    color: {p['text']};
-    border: 1px solid {p['border']};
+    background: {ip['background']};
+    color: {ip['text']};
+    border: 1px solid {ip['border']};
     border-radius: 6px;
     padding: 4px 10px;
     font-size: 12px;
@@ -47,9 +48,9 @@ QWidget#header QComboBox#themeCombo::drop-down {{
     border: none;
 }}
 QWidget#header QComboBox#themeCombo QAbstractItemView {{
-    background: {p['card']};
-    color: {p['text']};
-    border: 1px solid {p['border']};
+    background: {ip['background']};
+    color: {ip['text']};
+    border: 1px solid {ip['border']};
     selection-background-color: {p['primary']};
     selection-color: white;
 }}

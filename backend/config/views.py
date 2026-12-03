@@ -17,12 +17,23 @@ from apps.examinations.models import Examination, Question
 from apps.results.models import ExamResult
 from apps.students.models import Student
 from apps.students.serializers import StudentSerializer
-from apps.accounts.models import UserProfile
+from apps.credentials.models import Credential
+from apps.accounts.models import StudentAccount, UserProfile
 from apps.accounts.permissions import (
+    CanAccessResults,
+    CanAccessStudents,
+    CanManageExaminations,
+    CanManageModules,
+    CanManageProgrammes,
+    CanManageQuestions,
+    CanViewAcademics,
+    CanViewDashboard,
+    CanViewReports,
     IsInstitutionAdministrator,
     IsInstitutionAdministratorOrReadOnly,
     IsInstitutionStaffOrAdministrator,
     IsInstitutionUser,
+    IsLinkedStudent,
 )
 
 logger = logging.getLogger(__name__)
@@ -136,7 +147,7 @@ def api_status(request):
 
 
 @api_view(["GET"])
-@permission_classes([IsInstitutionUser])
+@permission_classes([CanViewAcademics])
 def academic_years(request):
     qs = AcademicYear.objects.all()
     return Response([serialize_academic_year(ay) for ay in qs])
@@ -171,7 +182,7 @@ def current_user(request):
 
 # Programmes
 @api_view(["GET", "POST"])
-@permission_classes([IsInstitutionAdministratorOrReadOnly])
+@permission_classes([CanManageProgrammes])
 def programmes(request):
     if request.method == "GET":
         qs = Programme.objects.all()
@@ -196,7 +207,7 @@ def programmes(request):
 
 
 @api_view(["GET", "PUT", "DELETE"])
-@permission_classes([IsInstitutionAdministratorOrReadOnly])
+@permission_classes([CanManageProgrammes])
 def programme_detail(request, programme_id):
     try:
         p = Programme.objects.get(pk=programme_id)
@@ -229,7 +240,7 @@ def programme_detail(request, programme_id):
 
 # Modules
 @api_view(["GET", "POST"])
-@permission_classes([IsInstitutionAdministratorOrReadOnly])
+@permission_classes([CanManageModules])
 def modules(request):
     if request.method == "GET":
         qs = Module.objects.all()
@@ -261,7 +272,7 @@ def modules(request):
 
 
 @api_view(["GET", "PUT", "DELETE"])
-@permission_classes([IsInstitutionAdministratorOrReadOnly])
+@permission_classes([CanManageModules])
 def module_detail(request, module_id):
     try:
         m = Module.objects.get(pk=module_id)
@@ -304,7 +315,7 @@ def module_detail(request, module_id):
 
 # Students
 @api_view(["GET", "POST"])
-@permission_classes([IsInstitutionStaffOrAdministrator])
+@permission_classes([CanAccessStudents])
 def students(request):
     if request.method == "GET":
         qs = Student.objects.all()
@@ -333,16 +344,8 @@ def students(request):
 
 
 @api_view(["GET", "PUT", "DELETE"])
-@permission_classes([IsInstitutionStaffOrAdministrator])
+@permission_classes([CanAccessStudents])
 def student_detail(request, student_id):
-    if request.method == "DELETE" and (
-        request.user.account_profile.role
-        != UserProfile.Role.INSTITUTION_ADMIN
-    ):
-        return error_response(
-            "Only institution administrators can delete students.",
-            status.HTTP_403_FORBIDDEN,
-        )
     try:
         s = Student.objects.get(pk=student_id)
     except Student.DoesNotExist:
@@ -366,6 +369,16 @@ def student_detail(request, student_id):
             "This student has examination results and cannot be deleted.",
             status.HTTP_409_CONFLICT,
         )
+    if StudentAccount.objects.filter(student_id=s.student_id).exists():
+        return error_response(
+            "Revoke the student's login account before deleting the student record.",
+            status.HTTP_409_CONFLICT,
+        )
+    if Credential.objects.filter(student_id=s.student_id).exists():
+        return error_response(
+            "Revoke the student's credentials before deleting the student record.",
+            status.HTTP_409_CONFLICT,
+        )
     try:
         with transaction.atomic():
             s.delete()
@@ -377,9 +390,148 @@ def student_detail(request, student_id):
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+@api_view(["GET"])
+@permission_classes([IsLinkedStudent])
+def student_profile(request):
+    student = Student.objects.select_related("programme").get(
+        pk=request.user.student_account.student_id
+    )
+    data = serialize_student(student)
+    data["programme_code"] = student.programme.programme_code
+    data["programme_name"] = student.programme.programme_name
+    return Response(data)
+
+
+def _student_examination_rows(student_id):
+    examinations = (
+        Examination.objects.select_related("module", "academic_year")
+        .filter(
+            module__programmes__students__student_id=student_id,
+            status__in=(Examination.Status.SCHEDULED, Examination.Status.COMPLETED),
+        )
+        .distinct()
+    )
+    return [
+        {
+            "examination_id": exam.examination_id,
+            "examination_code": exam.examination_code,
+            "examination_title": exam.examination_title,
+            "module_code": exam.module.module_code,
+            "module_name": exam.module.module_name,
+            "semester": exam.module.semester,
+            "academic_year": exam.academic_year.year_name,
+            "examination_type": exam.examination_type,
+            "examination_date": exam.examination_date,
+            "maximum_score": str(exam.maximum_score),
+            "status": exam.status,
+        }
+        for exam in examinations
+    ]
+
+
+@api_view(["GET"])
+@permission_classes([IsLinkedStudent])
+def student_examinations(request):
+    return Response(_student_examination_rows(request.user.student_account.student_id))
+
+
+def _student_result_rows(student_id):
+    results = (
+        ExamResult.objects.select_related(
+            "examination",
+            "examination__module",
+            "examination__academic_year",
+        )
+        .filter(student_id=student_id)
+    )
+    return [
+        {
+            "result_id": result.result_id,
+            "examination_id": result.examination_id,
+            "examination_code": result.examination.examination_code,
+            "examination_title": result.examination.examination_title,
+            "module_code": result.examination.module.module_code,
+            "semester": result.examination.module.semester,
+            "academic_year": result.examination.academic_year.year_name,
+            "score": str(result.score),
+            "maximum_score": str(result.examination.maximum_score),
+            "grade": result.grade,
+            "remarks": result.remarks,
+            "date_recorded": result.date_recorded,
+            "last_updated": result.last_updated,
+        }
+        for result in results
+    ]
+
+
+@api_view(["GET"])
+@permission_classes([IsLinkedStudent])
+def student_results(request):
+    return Response(_student_result_rows(request.user.student_account.student_id))
+
+
+def _individual_student_report_data(student_id):
+    student = Student.objects.select_related("programme").get(pk=student_id)
+    rows = _student_result_rows(student_id)
+    percentages = [
+        Decimal(row["score"]) * 100 / Decimal(row["maximum_score"])
+        for row in rows
+        if Decimal(row["maximum_score"]) > 0
+    ]
+    average_percentage = sum(percentages, Decimal("0")) / len(percentages) if percentages else Decimal("0")
+    return {
+            "student_id": student.admission_number,
+            "student_name": f"{student.first_name} {student.last_name}".strip(),
+            "programme": student.programme.programme_code,
+            "result_count": len(rows),
+            "total_score": str(sum((Decimal(row["score"]) for row in rows), Decimal("0"))),
+            "average_percentage": str(average_percentage.quantize(Decimal("0.01"))),
+            "overall_grade": calculate_grade(average_percentage),
+            "results": rows,
+        }
+
+
+@api_view(["GET"])
+@permission_classes([IsLinkedStudent])
+def student_report(request):
+    return Response(
+        _individual_student_report_data(request.user.student_account.student_id)
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsLinkedStudent])
+def student_dashboard(request):
+    student_id = request.user.student_account.student_id
+    rows = _student_result_rows(student_id)
+    report = _individual_student_report_data(student_id)
+    return Response(
+        {
+            "result_count": len(rows),
+            "examination_count": len(_student_examination_rows(student_id)),
+            "average_percentage": report["average_percentage"],
+            "overall_grade": report["overall_grade"],
+            "recent_results": rows[:5],
+        }
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsLinkedStudent])
+def student_credentials(request):
+    from apps.credentials.serializers import serialize_credential
+
+    student_id = request.user.student_account.student_id
+    queryset = Credential.objects.filter(
+        student_id=student_id,
+        status=Credential.Status.ISSUED,
+    )
+    return Response([serialize_credential(item) for item in queryset])
+
+
 # Examinations
 @api_view(["GET", "POST"])
-@permission_classes([IsInstitutionAdministratorOrReadOnly])
+@permission_classes([CanManageExaminations])
 def examinations(request):
     if request.method == "GET":
         qs = Examination.objects.prefetch_related("questions").all()
@@ -424,7 +576,7 @@ def examinations(request):
 
 
 @api_view(["GET", "PUT", "DELETE"])
-@permission_classes([IsInstitutionAdministratorOrReadOnly])
+@permission_classes([CanManageExaminations])
 def examination_detail(request, examination_id):
     try:
         e = Examination.objects.prefetch_related("questions").get(
@@ -464,7 +616,7 @@ def examination_detail(request, examination_id):
 
 
 @api_view(["GET", "POST"])
-@permission_classes([IsInstitutionAdministratorOrReadOnly])
+@permission_classes([CanManageQuestions])
 def examination_questions(request, examination_id):
     if request.method == "GET":
         qs = Question.objects.filter(examination_id=examination_id)
@@ -531,7 +683,7 @@ def examination_questions(request, examination_id):
 
 
 @api_view(["GET", "PUT", "DELETE"])
-@permission_classes([IsInstitutionAdministratorOrReadOnly])
+@permission_classes([CanManageQuestions])
 def question_detail(request, question_id):
     try:
         q = Question.objects.get(pk=question_id)
@@ -599,7 +751,7 @@ def question_detail(request, question_id):
 
 # Results
 @api_view(["GET", "POST"])
-@permission_classes([IsInstitutionStaffOrAdministrator])
+@permission_classes([CanAccessResults])
 def results(request):
     if request.method == "GET":
         qs = ExamResult.objects.all()
@@ -651,17 +803,8 @@ def results(request):
 
 
 @api_view(["GET", "PUT", "DELETE"])
-@permission_classes([IsInstitutionStaffOrAdministrator])
+@permission_classes([CanAccessResults])
 def result_detail(request, result_id):
-    if (
-        request.method == "DELETE"
-        and request.user.account_profile.role
-        != UserProfile.Role.INSTITUTION_ADMIN
-    ):
-        return Response(
-            {"error": "Only institution administrators can delete results."},
-            status=403,
-        )
     try:
         r = ExamResult.objects.get(pk=result_id)
     except ExamResult.DoesNotExist:
@@ -699,7 +842,7 @@ def result_detail(request, result_id):
 
 # Reports
 @api_view(["GET"])
-@permission_classes([IsInstitutionUser])
+@permission_classes([CanViewReports])
 def reports(request):
     report = _report_data()
     report["student_reports"] = _student_report_data()
@@ -763,7 +906,7 @@ def _report_data():
 
 # Dashboard
 @api_view(["GET"])
-@permission_classes([IsInstitutionUser])
+@permission_classes([CanViewDashboard])
 def dashboard(request):
     report = _report_data()
     return Response(

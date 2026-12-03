@@ -1,5 +1,6 @@
 import os
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -8,7 +9,10 @@ from PyQt6.QtWidgets import QApplication
 from PyQt6.QtTest import QTest
 
 from api_client import ApiClient, ApiError
+from gui.app_state import AppState
+from gui.windows.main_window import MainWindow
 from gui.windows.login_window import LoginWindow
+from gui.windows.student_login_window import StudentLoginWindow
 
 
 BACKEND_STATUS = {"authentication_configured": True}
@@ -99,6 +103,94 @@ class LoginWindowTests(unittest.TestCase):
         login.assert_not_called()
         self.assertEqual(self.window.status.text(), "Enter both username and password.")
         self.assertTrue(self.window.login_button.isEnabled())
+
+    def test_student_login_uses_student_credentials_and_opens_workspace(self):
+        account = {
+            "token": "student-token",
+            "username": "derms-student-7",
+            "role": "student",
+            "student_id": 7,
+            "student_name": "Test Student",
+        }
+
+        def authenticate(full_name, student_id):
+            self.student_window.api.token = account["token"]
+            return account
+
+        with patch.object(
+            ApiClient,
+            "status",
+            return_value=BACKEND_STATUS,
+        ):
+            self.student_window = StudentLoginWindow()
+        self.student_window.show()
+        self.wait_for(lambda: self.student_window.login_button.isEnabled())
+
+        self.student_window.full_name.setText("Test Student")
+        self.student_window.student_id.setText("STU-007")
+        with patch.object(
+            self.student_window.api,
+            "student_login",
+            side_effect=authenticate,
+        ) as student_login, patch(
+            "gui.windows.student_login_window.AppState"
+        ) as app_state, patch(
+            "gui.windows.main_window.MainWindow"
+        ) as main_window:
+            self.student_window.login()
+            self.wait_for(lambda: self.student_window.main_window is not None)
+
+        student_login.assert_called_once_with(
+            "Test Student",
+            "STU-007",
+        )
+        self.assertEqual(self.student_window.api.token, "student-token")
+        app_state.assert_called_once_with(
+            username="Test Student",
+            api_client=self.student_window.api,
+            account=account,
+        )
+        main_window.assert_called_once()
+        main_window.return_value.show.assert_called_once()
+
+    def test_login_window_offers_dedicated_student_sign_in(self):
+        self.assertTrue(self.window.student_login_button.isVisible())
+        with patch(
+            "gui.windows.student_login_window.StudentLoginWindow"
+        ) as student_login_window:
+            self.window.open_student_login()
+
+        student_login_window.assert_called_once_with()
+        student_login_window.return_value.show.assert_called_once()
+        self.assertFalse(self.window.isVisible())
+
+    def test_student_session_does_not_eagerly_load_admin_reference_data(self):
+        api = Mock()
+        AppState(
+            username="Test Student",
+            api_client=api,
+            account={"role": "student", "student_id": 7},
+        )
+
+        api.get.assert_not_called()
+
+    def test_navigation_is_limited_by_student_and_staff_capabilities(self):
+        student = SimpleNamespace(is_student=True, is_admin=False)
+        self.assertEqual(
+            MainWindow._navigation_for_account(SimpleNamespace(state=student)),
+            ["My Academics"],
+        )
+
+        permissions = {"view_students", "view_reports"}
+        staff = SimpleNamespace(
+            is_student=False,
+            is_admin=False,
+            has_capability=lambda permission: permission in permissions,
+        )
+        self.assertEqual(
+            MainWindow._navigation_for_account(SimpleNamespace(state=staff)),
+            ["Students", "Reports"],
+        )
 
     def test_authentication_unavailable_prevents_login(self):
         self.window._authentication_available = False

@@ -1,6 +1,7 @@
 from django.urls import include, path
 
 from apps.accounts import views as account_views
+from apps.credentials import views as credential_views
 from . import views
 
 urlpatterns = [
@@ -16,6 +17,7 @@ urlpatterns = [
         name="register-initial-administrator",
     ),
     path("api/auth/login/", account_views.login, name="login"),
+    path("api/auth/student-login/", account_views.student_login, name="student-login"),
     path("api/auth/logout/", account_views.logout, name="logout"),
     path("api/auth/me/", account_views.current_user, name="current-user"),
     path(
@@ -32,6 +34,12 @@ urlpatterns = [
         "api/auth/admins/<int:user_id>/",
         account_views.administrator_detail,
         name="administrator-detail",
+    ),
+    path("api/auth/staff/", account_views.staff_accounts, name="staff-accounts"),
+    path(
+        "api/auth/staff/<int:user_id>/",
+        account_views.staff_account_detail,
+        name="staff-account-detail",
     ),
     path("api/programmes/", views.programmes, name="programmes"),
     path(
@@ -52,6 +60,17 @@ urlpatterns = [
         views.student_detail,
         name="student-detail",
     ),
+    path(
+        "api/students/<int:student_id>/account/",
+        account_views.student_account,
+        name="student-account",
+    ),
+    path("api/student/profile/", views.student_profile, name="student-profile"),
+    path("api/student/examinations/", views.student_examinations, name="student-examinations"),
+    path("api/student/results/", views.student_results, name="student-results"),
+    path("api/student/reports/", views.student_report, name="student-report"),
+    path("api/student/dashboard/", views.student_dashboard, name="student-dashboard"),
+    path("api/student/credentials/", views.student_credentials, name="student-credentials"),
     path("api/examinations/", views.examinations, name="examinations"),
     path(
         "api/examinations/<int:examination_id>/",
@@ -76,5 +95,11 @@ urlpatterns = [
     ),
     path("api/reports/", views.reports, name="reports"),
     path("api/dashboard/", views.dashboard, name="dashboard"),
+    path("api/credentials/", credential_views.credentials, name="credentials"),
+    path(
+        "api/credentials/<int:credential_id>/",
+        credential_views.credential_detail,
+        name="credential-detail",
+    ),
     path("api/", include("apps.audit.urls")),
 ]

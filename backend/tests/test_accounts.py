@@ -332,6 +332,60 @@ class InstitutionAccountApiTests(TestCase):
         self.assertEqual(active.status_code, 200, active.data)
         self.assertTrue(get_user_model().objects.get(pk=second_user_id).is_active)
 
+    def test_administrator_assigns_and_revokes_staff_capabilities(self):
+        self.register_admin()
+        self.login_admin()
+        created = self.client.post(
+            "/api/auth/staff/",
+            {
+                "administrator_name": "Casey Staff",
+                "username": "casey-staff",
+                "email": "casey.staff@example.test",
+                "password": "Staff!Password2026",
+                "confirm_password": "Staff!Password2026",
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["permissions"], [])
+
+        staff_user_id = created.data["id"]
+        changed = self.client.patch(
+            f"/api/auth/staff/{staff_user_id}/",
+            {"permissions": ["manage_students"]},
+            format="json",
+        )
+        self.assertEqual(changed.status_code, 200, changed.data)
+        self.assertEqual(changed.data["permissions"], ["manage_students"])
+
+        from apps.audit.models import AuditEvent
+
+        permission_event = AuditEvent.objects.get(action="Changed staff permissions")
+        administrator = get_user_model().objects.get(username="taylor-admin")
+        self.assertEqual(permission_event.user_id, administrator.pk)
+        self.assertEqual(permission_event.details["new_permissions"], ["manage_students"])
+
+        staff_token = Token.objects.create(user_id=staff_user_id)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {staff_token.key}")
+        with patch("config.views.Student.objects.all", return_value=[]):
+            self.assertEqual(self.client.get("/api/students/").status_code, 200)
+        self.assertEqual(self.client.post("/api/students/", {}, format="json").status_code, 400)
+        with patch("config.views.Programme.objects.all", return_value=[]):
+            self.assertEqual(self.client.get("/api/programmes/").status_code, 200)
+        self.assertEqual(self.client.get("/api/dashboard/").status_code, 403)
+        self.assertEqual(self.client.get("/api/modules/").status_code, 403)
+        self.assertEqual(self.client.get("/api/examinations/").status_code, 403)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.login_admin().data['token']}")
+        revoked = self.client.patch(
+            f"/api/auth/staff/{staff_user_id}/",
+            {"permissions": []},
+            format="json",
+        )
+        self.assertEqual(revoked.status_code, 200, revoked.data)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {staff_token.key}")
+        self.assertEqual(self.client.get("/api/students/").status_code, 403)
+
     def test_password_recovery_revokes_existing_tokens(self):
         self.register_admin()
         login = self.login_admin()

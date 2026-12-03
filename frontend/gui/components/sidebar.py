@@ -13,12 +13,15 @@ from gui.components.icons import tinted_pixmap
 ICON_MAP = {
     "Dashboard": "layout-dashboard",
     "Students": "users",
+    "Staff Accounts": "users",
     "Programmes": "school",
     "Modules": "books",
     "Examinations": "file-text",
     "Results": "checklist",
     "Reports": "chart-bar",
     "Audit Logs": "audit-logs",
+    "Credentials": "file-text",
+    "My Academics": "books",
     "Logout": "logout",
 }
 
@@ -30,6 +33,7 @@ BUTTON_LABELS = (
     "Examinations",
     "Results",
     "Reports",
+    "Credentials",
     "Audit Logs",
 )
 
@@ -145,7 +149,7 @@ class Sidebar(QWidget):
     page_requested = pyqtSignal(str)
     logout_requested = pyqtSignal()
 
-    def __init__(self, parent=None):
+    def __init__(self, button_labels=None, parent=None):
         super().__init__(parent)
         self.setObjectName("sidebar")
         self.setFixedWidth(220)
@@ -163,7 +167,7 @@ class Sidebar(QWidget):
         layout.addWidget(brand)
 
         self.buttons = {}
-        for label in BUTTON_LABELS:
+        for label in BUTTON_LABELS if button_labels is None else button_labels:
             button = NavButton(label, ICON_MAP[label])
             button.clicked.connect(lambda _, name=label: self.select(name))
             layout.addWidget(button)
@@ -175,7 +179,8 @@ class Sidebar(QWidget):
 
         layout.addStretch()
         self._refresh_styles()
-        self.select("Dashboard")
+        if self.buttons:
+            self.select(next(iter(self.buttons)))
 
     def _refresh_styles(self, _name=None):
         p = palette()

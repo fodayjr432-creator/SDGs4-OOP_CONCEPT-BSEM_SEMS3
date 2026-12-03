@@ -10,11 +10,12 @@ from PyQt6.QtWidgets import (
 
 from api_client import ApiClient, ApiError
 from gui.api_worker import ApiWorker
-from gui.styles.theme import palette, theme_signal
+from gui.styles.theme import input_palette, palette, theme_signal
 
 
 def _registration_qss(p):
     """Generate the registration window stylesheet from the given theme palette."""
+    ip = input_palette()
     return f"""
 QDialog {{
     background: {p['bg']};
@@ -33,14 +34,20 @@ QLabel#registrationDescription, QLabel#registrationStatus {{
 QLabel#registrationStatus[feedback="error"] {{ color: {p['danger']}; }}
 QLabel#registrationStatus[feedback="success"] {{ color: {p['success']}; }}
 QLineEdit {{
-    background: {p['bg']};
-    border: 1px solid {p['border']};
+    background: {ip['background']};
+    border: 1px solid {ip['border']};
     border-radius: 7px;
-    color: {p['text']};
+    color: {ip['text']};
     min-height: 36px;
     padding: 0 9px;
 }}
+QLineEdit::placeholder {{ color: {ip['placeholder']}; }}
 QLineEdit:focus {{ border: 2px solid {p['primary']}; }}
+QLineEdit:disabled {{
+    background: {ip['disabled']};
+    border: 1px solid {ip['border']};
+    color: {ip['disabled_text']};
+}}
 QPushButton#registerSubmit {{
     background: {p['primary']};
     border: none;

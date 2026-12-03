@@ -738,8 +738,9 @@ Grade is calculated server-side: `percentage = score * 100 / maximum_score`. Bou
 
 | Role | Description | Permissions |
 |---|---|---|
-| `institution_admin` | Full administrative access | All CRUD, admin management, delete students/results |
-| `staff` | Academic staff | Read all, create/update students/results, no delete, no programme/module/exam mutations |
+| `institution_admin` | Full administrative access | All capabilities, staff/account administration, institutional settings, and audit logs |
+| `staff` | Academic staff | Individual capabilities; existing accounts retain the legacy staff bundle until explicitly configured |
+| `student` | Linked academic record owner | Read-only access to own profile, examinations, results, grades, and performance |
 
 ### Administrator Privileges
 
@@ -753,17 +754,24 @@ Grade is calculated server-side: `percentage = score * 100 / maximum_score`. Bou
 
 ### Staff Privileges
 
-- Create/update students
-- Create/update results
-- Read all academic data
-- Cannot delete students or results
-- Cannot mutate programmes, modules, examinations, questions
+- Administrators create staff accounts and assign capabilities through `/api/auth/staff/`.
+- Legacy staff keep access to all students/results, create/update students/results, academic reads, reports, and dashboard during transition.
+- Newly created staff start with no capabilities unless the administrator explicitly assigns them during creation.
+- Explicitly configured capabilities replace the legacy bundle; an empty list intentionally revokes all staff capabilities.
+- Capability changes and activation changes are written to `AuditEvent.details` with previous/new values.
 
 ### Student Access Restrictions
 
-- No direct student login in current implementation
-- Students are data subjects, not API users
-- All access mediated through institution admin/staff accounts
+- Administrators or staff with `manage_student_accounts` provision a passwordless login for an existing active student.
+- Student login requires only the registered full name and admission number. New student users have unusable Django passwords; no password is requested or generated.
+- The Django-managed `StudentAccount` maps one Django user to one external student primary key. Active-record checks occur during authentication and every student API permission check.
+- Student endpoints do not accept student selectors; each queryset is scoped from the authenticated mapping. Administrative APIs remain unavailable to students.
+- Academic credentials/certificates are stored in the Django-managed `credentials` table. Administrators create, edit, and revoke them; students only view their own issued credentials through `/api/student/credentials/`.
+- The `credentials` migration creates only the new `credentials` table and does not alter any externally managed academic table. Review `sqlmigrate` output, back up PostgreSQL, and apply it only after database-owner approval.
+
+### Database Migration and Rollback
+
+The role implementation adds columns to the Django-managed `accounts_userprofile` and `audit_auditevent` tables and creates `accounts_studentaccount`. It does not alter any externally managed academic table. Before deployment, review `sqlmigrate` output, take a verified PostgreSQL backup, and apply the accounts/audit migrations only after database-owner approval. Rollback with the normal Django migration rollback only after confirming that the new student mappings and permission audit metadata may be removed; rollback drops the new account mapping table and added metadata/permission columns. Never run these migrations against a production database without the required backup and approval.
 
 ## I. Business Logic
 

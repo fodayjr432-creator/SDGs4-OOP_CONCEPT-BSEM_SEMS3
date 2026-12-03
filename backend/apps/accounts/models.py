@@ -21,6 +21,35 @@ class UserProfile(models.Model):
         INSTITUTION_ADMIN = "institution_admin", "Institution administrator"
         STAFF = "staff", "Staff"
 
+    class StaffCapability(models.TextChoices):
+        VIEW_STUDENTS = "view_students", "View students"
+        MANAGE_STUDENTS = "manage_students", "Create and update students"
+        VIEW_RESULTS = "view_results", "View results"
+        MANAGE_RESULTS = "manage_results", "Create and update results"
+        VIEW_PROGRAMMES = "view_programmes", "View programmes"
+        VIEW_ACADEMICS = "view_academics", "View academic configuration"
+        MANAGE_PROGRAMMES = "manage_programmes", "Manage programmes"
+        MANAGE_MODULES = "manage_modules", "Manage modules"
+        MANAGE_EXAMINATIONS = "manage_examinations", "Manage examinations"
+        MANAGE_QUESTIONS = "manage_questions", "Manage examination questions"
+        DELETE_STUDENTS = "delete_students", "Delete students"
+        DELETE_RESULTS = "delete_results", "Delete results"
+        MANAGE_STUDENT_ACCOUNTS = "manage_student_accounts", "Manage student accounts"
+        VIEW_REPORTS = "view_reports", "View reports"
+        VIEW_DASHBOARD = "view_dashboard", "View dashboard"
+        VIEW_AUDIT_LOGS = "view_audit_logs", "View audit logs"
+        MANAGE_INSTITUTION_SETTINGS = "manage_institution_settings", "Manage institution settings"
+
+    LEGACY_STAFF_CAPABILITIES = (
+        StaffCapability.VIEW_STUDENTS,
+        StaffCapability.MANAGE_STUDENTS,
+        StaffCapability.VIEW_RESULTS,
+        StaffCapability.MANAGE_RESULTS,
+        StaffCapability.VIEW_ACADEMICS,
+        StaffCapability.VIEW_REPORTS,
+        StaffCapability.VIEW_DASHBOARD,
+    )
+
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -34,6 +63,8 @@ class UserProfile(models.Model):
     administrator_name = models.CharField(max_length=255)
     email = models.EmailField(max_length=254)
     role = models.CharField(max_length=32, choices=Role.choices)
+    staff_permissions = models.JSONField(default=list, blank=True)
+    staff_permissions_configured = models.BooleanField(default=False)
 
     class Meta:
         db_table = "accounts_userprofile"
@@ -46,3 +77,24 @@ class UserProfile(models.Model):
 
     def __str__(self):
         return f"{self.administrator_name} ({self.user.username})"
+
+
+class StudentAccount(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="student_account",
+    )
+    student_id = models.PositiveIntegerField(unique=True)
+
+    class Meta:
+        db_table = "accounts_studentaccount"
+
+    @property
+    def student(self):
+        from apps.students.models import Student
+
+        return Student.objects.get(pk=self.student_id)
+
+    def __str__(self):
+        return f"Student account {self.student_id} ({self.user.username})"

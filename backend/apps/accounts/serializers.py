@@ -3,7 +3,9 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from .models import UserProfile
+from apps.students.models import Student
+
+from .models import StudentAccount, UserProfile
 
 
 class AdministratorInputSerializer(serializers.Serializer):
@@ -87,6 +89,67 @@ class InstitutionNameSerializer(serializers.Serializer):
         if not value:
             raise serializers.ValidationError("Enter an institution name.")
         return value
+
+
+class StaffInputSerializer(AdministratorInputSerializer):
+    permissions = serializers.ListField(
+        child=serializers.ChoiceField(choices=UserProfile.StaffCapability.choices),
+        required=False,
+    )
+
+
+class StaffUpdateSerializer(serializers.Serializer):
+    permissions = serializers.ListField(
+        child=serializers.ChoiceField(choices=UserProfile.StaffCapability.choices),
+        required=False,
+    )
+    is_active = serializers.BooleanField(required=False)
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError("Provide permissions or is_active.")
+        return attrs
+
+
+class StudentAccountInputSerializer(serializers.Serializer):
+    student_id = serializers.IntegerField(min_value=1)
+
+    def validate_student_id(self, value):
+        try:
+            student = Student.objects.get(pk=value)
+        except Student.DoesNotExist as error:
+            raise serializers.ValidationError("The registered student was not found.") from error
+        if not student.is_active:
+            raise serializers.ValidationError("An inactive student cannot be linked.")
+        if StudentAccount.objects.filter(student_id=value).exists():
+            raise serializers.ValidationError("This student already has an account.")
+        return value
+
+    def validate(self, attrs):
+        user_model = get_user_model()
+        username = f"derms-student-{attrs['student_id']}"
+        if user_model.objects.filter(username__iexact=username).exists():
+            raise serializers.ValidationError(
+                {"student_id": "An account already uses this student identifier."}
+            )
+        return attrs
+
+
+def serialize_staff(profile):
+    permissions = (
+        list(profile.staff_permissions)
+        if profile.staff_permissions_configured
+        else list(UserProfile.LEGACY_STAFF_CAPABILITIES)
+    )
+    return {
+        "id": profile.user_id,
+        "username": profile.user.get_username(),
+        "administrator_name": profile.administrator_name,
+        "email": profile.email,
+        "role": profile.role,
+        "permissions": permissions,
+        "is_active": profile.user.is_active,
+    }
 
 
 def serialize_administrator(profile):

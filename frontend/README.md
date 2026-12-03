@@ -97,11 +97,14 @@ Modal dialogs for create/edit operations:
 
 ### Authentication Flow
 
-1. `LoginWindow` (`gui/windows/login_window.py`) shows login form with "First-time institution setup" link.
-2. On login: calls `ApiClient.login(username, password)` → `POST /api/auth/login/`
-3. On success: token stored in `ApiClient`, `AppState` created with account info
-4. `MainWindow` shown, `AppState.refresh_reference_data()` loads programmes, modules, examinations, academic years
-5. On logout: `ApiClient.logout()` → `POST /api/auth/logout/`, token cleared, return to `LoginWindow`
+1. `LoginWindow` is the administrator/staff sign-in screen. First-time institution setup remains here, and a "Student sign in" link opens the dedicated `StudentLoginWindow` (full name, student ID, Sign In only).
+2. Administrators/staff use username/password at `POST /api/auth/login/`; students use only registered full name and admission number at `POST /api/auth/student-login/`.
+3. Both flows receive the existing DRF token. Student account provisioning requires no password and is performed by an administrator or authorized staff member from the existing student-management view; no student self-registration is available.
+4. `AppState` loads global reference data only for non-student sessions with academic-read capability. Student sessions call only the student-owned profile, examination, result, dashboard, report, and credential APIs.
+5. `MainWindow` constructs only pages available to the account role/capabilities. Students see the own-record academic portal (including a Credentials tab); administrative pages are not instantiated for them.
+6. On logout, `ApiClient.logout()` revokes the token and returns to `LoginWindow`.
+
+Student API ownership is enforced by the backend and is not dependent on navigation visibility. Student examination and result tables include the module semester alongside the academic year. Academic credentials/certificates are maintained by administrators and shown read-only to students.
 
 ### Data Presentation
 

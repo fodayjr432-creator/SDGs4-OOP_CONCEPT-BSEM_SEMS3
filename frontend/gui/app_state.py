@@ -19,17 +19,74 @@ class AppState:
         self.modules = []
         self.examinations = []
         self.academic_years = []
-        try:
-            self.load_institution_name()
-        except (ApiError, KeyError, TypeError, ValueError):
-            pass
-        self.refresh_reference_data()
+        if not self.is_student:
+            try:
+                self.load_institution_name()
+            except (ApiError, KeyError, TypeError, ValueError):
+                pass
+            if self.has_capability("view_academics") or self.has_capability("view_programmes"):
+                self.refresh_reference_data()
+
+    @property
+    def is_student(self):
+        return getattr(self, "account", {}).get("role") == "student"
+
+    def has_capability(self, capability):
+        if self.is_admin:
+            return True
+        if self.is_student:
+            return False
+        permissions = getattr(self, "account", {}).get("permissions")
+        if permissions is None:
+            permissions = {
+                "view_students",
+                "manage_students",
+                "view_results",
+                "manage_results",
+                "view_academics",
+                "view_reports",
+                "view_dashboard",
+            }
+        if capability in permissions:
+            return True
+        implied_capabilities = {
+            "view_students": {"manage_students", "manage_student_accounts"},
+            "view_results": {"manage_results"},
+            "view_programmes": {
+                "manage_students",
+                "manage_student_accounts",
+                "manage_programmes",
+                "view_academics",
+            },
+            "view_academics": {
+                "manage_modules",
+                "manage_examinations",
+                "manage_questions",
+            },
+        }
+        return bool(implied_capabilities.get(capability, set()).intersection(permissions))
 
     @property
     def is_admin(self):
-        return self.account.get("role") in {"admin", "institution_admin"}
+        return getattr(self, "account", {}).get("role") in {"admin", "institution_admin"}
 
     def refresh_reference_data(self):
+        if self.is_student:
+            self.programmes = []
+            self.modules = []
+            self.examinations = []
+            self.academic_years = []
+            return
+        if not self.has_capability("view_academics"):
+            self.programmes = (
+                self._load_programmes()
+                if self.has_capability("view_programmes")
+                else []
+            )
+            self.modules = []
+            self.examinations = []
+            self.academic_years = []
+            return
         programme_rows = self.api.get("/api/programmes/")
         module_rows = self.api.get("/api/modules/")
         examination_rows = self.api.get("/api/examinations/")
@@ -112,6 +169,19 @@ class AppState:
                     )
                 )
             self.examinations.append(examination)
+
+    def _load_programmes(self):
+        programmes = []
+        for item in self.api.get("/api/programmes/"):
+            programme = Programme(
+                item["programme_code"],
+                item["programme_name"],
+                item["programme_id"],
+            )
+            programme.description = item["description"]
+            programme.active = bool(item["is_active"])
+            programmes.append(programme)
+        return programmes
 
     @staticmethod
     def _student_record(item):
@@ -231,6 +301,8 @@ class AppState:
         return mapped_results
 
     def load_reports(self):
+        if self.is_student:
+            return self.api.student_report()
         response = self.api.get("/api/reports/")
         if not isinstance(response, dict) or not isinstance(
             response.get("student_reports"), list
@@ -239,7 +311,34 @@ class AppState:
         return response["student_reports"]
 
     def load_dashboard(self):
+        if self.is_student:
+            return self.api.student_dashboard()
         return self.api.get("/api/dashboard/")
+
+    def load_student_profile(self):
+        return self.api.student_profile()
+
+    def load_student_examinations(self):
+        return self.api.student_examinations()
+
+    def load_student_results(self):
+        return self.api.student_results()
+
+    def load_student_credentials(self):
+        return self.api.student_credentials()
+
+    def load_credentials(self, student_id=None):
+        return self.api.list_credentials(student_id=student_id)
+
+    def create_credential(self, values):
+        return self.api.create_credential(values)
+
+    def update_credential(self, credential_id, values):
+        return self.api.update_credential(credential_id, values)
+
+    def delete_credential(self, credential_id):
+        self.api.delete_credential(credential_id)
+        return True
 
     def load_institution_name(self):
         response = self.api.get("/api/auth/me/")

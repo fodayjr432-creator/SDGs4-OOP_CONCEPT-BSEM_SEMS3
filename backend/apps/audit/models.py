@@ -30,6 +30,7 @@ class AuditEvent(models.Model):
     action = models.CharField(max_length=255)
     target_model = models.CharField(max_length=128, blank=True, default="")
     target_id = models.CharField(max_length=128, blank=True, default="")
+    details = models.JSONField(default=dict, blank=True)
     http_method = models.CharField(max_length=16, blank=True, default="")
     endpoint = models.CharField(max_length=255, blank=True, default="")
     ip_address = models.GenericIPAddressField(null=True, blank=True)

@@ -71,7 +71,7 @@ class ModulesPage(QWidget):
         self.delete_button.setObjectName("danger")
         self.delete_button.clicked.connect(self.delete_module)
         for button in (self.add_button, self.edit_button, self.delete_button):
-            button.setVisible(state.is_admin)
+            button.setVisible(state.has_capability("manage_modules"))
             toolbar.addWidget(button)
         layout.addLayout(toolbar)
         self.table = DataTable(("Programme", "Code", "Name", "Level", "Semester"))

@@ -54,7 +54,7 @@ class ProgrammesPage(QWidget):
         self.delete_button.setObjectName("danger")
         self.delete_button.clicked.connect(self.delete_programme)
         for button in (self.add_button, self.edit_button, self.delete_button):
-            button.setVisible(state.is_admin)
+            button.setVisible(state.has_capability("manage_programmes"))
             toolbar.addWidget(button)
         layout.addLayout(toolbar)
         self.table = DataTable(("Code", "Name", "Modules", "Status"))

@@ -73,6 +73,12 @@ class IconTests(unittest.TestCase):
     def test_sidebar_has_nav_and_logout_buttons(self):
         sidebar = Sidebar()
         nav_buttons = sidebar.findChildren(NavButton)
-        self.assertEqual(len(nav_buttons), 9)
-        self.assertEqual(len(sidebar.buttons), 8)
+        self.assertEqual(len(nav_buttons), 10)
+        self.assertEqual(len(sidebar.buttons), 9)
+        sidebar.deleteLater()
+
+    def test_sidebar_respects_empty_role_navigation(self):
+        sidebar = Sidebar([])
+        self.assertEqual(sidebar.buttons, {})
+        self.assertIsNotNone(sidebar.logout_button)
         sidebar.deleteLater()

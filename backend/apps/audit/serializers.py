@@ -15,6 +15,7 @@ class AuditEventSerializer(serializers.ModelSerializer):
             "action",
             "target_model",
             "target_id",
+            "details",
             "http_method",
             "endpoint",
             "ip_address",

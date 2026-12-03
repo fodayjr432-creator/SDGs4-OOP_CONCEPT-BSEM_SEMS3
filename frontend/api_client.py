@@ -87,6 +87,66 @@ class ApiClient:
         self.token = token
         return response
 
+    def student_login(self, full_name, student_id):
+        response = self.request(
+            "POST",
+            "/api/auth/student-login/",
+            {
+                "full_name": full_name,
+                "student_id": student_id,
+            },
+        )
+        token = response.get("token") if isinstance(response, dict) else None
+        if not isinstance(token, str) or not token:
+            raise ApiError("The backend returned an invalid authentication response.")
+        self.token = token
+        return response
+
+    def provision_student_account(self, student_id):
+        return self.post(f"/api/students/{student_id}/account/", {})
+
+    def list_staff(self):
+        return self.get("/api/auth/staff/")
+
+    def create_staff(self, payload):
+        return self.post("/api/auth/staff/", payload)
+
+    def update_staff(self, user_id, payload):
+        return self.request("PATCH", f"/api/auth/staff/{user_id}/", payload)
+
+    def student_profile(self):
+        return self.get("/api/student/profile/")
+
+    def student_examinations(self):
+        return self.get("/api/student/examinations/")
+
+    def student_results(self):
+        return self.get("/api/student/results/")
+
+    def student_report(self):
+        return self.get("/api/student/reports/")
+
+    def student_dashboard(self):
+        return self.get("/api/student/dashboard/")
+
+    def student_credentials(self):
+        return self.get("/api/student/credentials/")
+
+    def list_credentials(self, student_id=None):
+        path = "/api/credentials/"
+        if student_id is not None:
+            path = f"{path}?{urlencode({'student': student_id})}"
+        return self.get(path)
+
+    def create_credential(self, payload):
+        return self.post("/api/credentials/", payload)
+
+    def update_credential(self, credential_id, payload):
+        return self.put(f"/api/credentials/{credential_id}/", payload)
+
+    def delete_credential(self, credential_id):
+        return self.delete(f"/api/credentials/{credential_id}/")
+
     def register_institution_administrator(
         self,
         institution_name,

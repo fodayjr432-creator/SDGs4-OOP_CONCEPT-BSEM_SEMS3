@@ -1,7 +1,7 @@
 from django.utils import timezone
 from rest_framework import generics, permissions
 
-from apps.accounts.permissions import IsInstitutionAdministrator
+from apps.accounts.permissions import CanViewAuditLogs
 
 from .models import AuditEvent, UserSession
 from .serializers import AuditEventSerializer, UserSessionSerializer
@@ -9,7 +9,7 @@ from .serializers import AuditEventSerializer, UserSessionSerializer
 
 class AuditEventListView(generics.ListAPIView):
     serializer_class = AuditEventSerializer
-    permission_classes = [IsInstitutionAdministrator]
+    permission_classes = [CanViewAuditLogs]
     filterset_fields = ["event_type", "username", "success"]
     search_fields = ["username", "action", "target_model", "target_id", "endpoint"]
     ordering_fields = ["timestamp", "id"]
@@ -27,13 +27,13 @@ class AuditEventListView(generics.ListAPIView):
 
 class AuditEventDetailView(generics.RetrieveAPIView):
     serializer_class = AuditEventSerializer
-    permission_classes = [IsInstitutionAdministrator]
+    permission_classes = [CanViewAuditLogs]
     queryset = AuditEvent.objects.all()
 
 
 class UserSessionListView(generics.ListAPIView):
     serializer_class = UserSessionSerializer
-    permission_classes = [IsInstitutionAdministrator]
+    permission_classes = [CanViewAuditLogs]
     filterset_fields = ["status", "username"]
     search_fields = ["username"]
     ordering_fields = ["login_at", "id"]
@@ -51,7 +51,7 @@ class UserSessionListView(generics.ListAPIView):
 
 class ActiveUserSessionListView(generics.ListAPIView):
     serializer_class = UserSessionSerializer
-    permission_classes = [IsInstitutionAdministrator]
+    permission_classes = [CanViewAuditLogs]
 
     def get_queryset(self):
         return UserSession.objects.filter(status=UserSession.Status.ACTIVE)
