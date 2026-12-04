@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
 from api_client import ApiError
 from gui.api_worker import ApiWorker
 from gui.components.data_table import DataTable
+from gui.styles.theme import palette, theme_signal
 
 
 class StudentPortalPage(QWidget):
@@ -23,7 +24,6 @@ class StudentPortalPage(QWidget):
         layout.setSpacing(14)
 
         self.heading = QLabel("My Academic Dashboard")
-        self.heading.setStyleSheet("font-size: 22px; font-weight: 700; color: #172033;")
         layout.addWidget(self.heading)
 
         self.tabs = QTabWidget()
@@ -33,7 +33,14 @@ class StudentPortalPage(QWidget):
         self.tabs.addTab(self._build_report_tab(), "Performance")
         self.tabs.addTab(self._build_credentials_tab(), "Credentials")
         layout.addWidget(self.tabs, 1)
+        theme_signal.changed.connect(self._refresh_styles)
+        self._refresh_styles()
         self.refresh()
+
+    def _refresh_styles(self, _name=None):
+        self.heading.setStyleSheet(
+            f"font-size: 22px; font-weight: 700; color: {palette()['text']};"
+        )
 
     def _build_overview_tab(self):
         tab = QWidget()

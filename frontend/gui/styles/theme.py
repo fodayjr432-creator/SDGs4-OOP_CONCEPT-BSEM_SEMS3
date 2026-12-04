@@ -249,6 +249,145 @@ QTableWidget::item:selected {{
     background: {p['tint_bg']};
     color: {p['tint_text']};
 }}
+QDialog {{
+    background: {p['bg']};
+    color: {p['text']};
+}}
+QMessageBox {{
+    background: {p['card']};
+}}
+QMessageBox QLabel {{
+    color: {p['text']};
+    background: transparent;
+}}
+QCheckBox, QRadioButton {{
+    color: {p['text']};
+    spacing: 6px;
+}}
+QGroupBox {{
+    color: {p['text']};
+    border: 1px solid {p['border']};
+    border-radius: 8px;
+    margin-top: 10px;
+    padding-top: 8px;
+}}
+QGroupBox::title {{
+    subcontrol-origin: margin;
+    left: 12px;
+    padding: 0 4px;
+    color: {p['muted']};
+}}
+QTabWidget::pane {{
+    border: 1px solid {p['border']};
+    background: {p['bg']};
+}}
+QTabBar::tab {{
+    background: {p['bg']};
+    color: {p['muted']};
+    border: 1px solid {p['border']};
+    padding: 8px 14px;
+    margin-right: 2px;
+}}
+QTabBar::tab:hover {{
+    background: {p['sidebar_hover_bg']};
+    color: {p['sidebar_hover_text']};
+}}
+QTabBar::tab:selected {{
+    background: {p['card']};
+    color: {p['text']};
+}}
+QTabBar::tab:selected:hover {{
+    background: {p['card']};
+    color: {p['text']};
+}}
+QMenu {{
+    background: {p['card']};
+    color: {p['text']};
+    border: 1px solid {p['border']};
+    padding: 4px;
+}}
+QMenu::item {{
+    padding: 6px 24px;
+    border-radius: 6px;
+}}
+QMenu::item:selected {{
+    background: {p['primary']};
+    color: white;
+}}
+QMenu::separator {{
+    height: 1px;
+    background: {p['border']};
+    margin: 4px 8px;
+}}
+QToolTip {{
+    background: {p['card']};
+    color: {p['text']};
+    border: 1px solid {p['border']};
+}}
+QCalendarWidget QWidget {{
+    background: {p['card']};
+    color: {p['text']};
+}}
+QCalendarWidget QAbstractItemView {{
+    background: {p['card']};
+    color: {p['text']};
+    selection-background-color: {p['primary']};
+    selection-color: white;
+    outline: none;
+}}
+QCalendarWidget QToolButton {{
+    background: transparent;
+    color: {p['text']};
+    border: none;
+    padding: 4px;
+}}
+QCalendarWidget QToolButton:hover {{
+    background: {p['sidebar_hover_bg']};
+}}
+QCalendarWidget QSpinBox {{
+    background: {ip['background']};
+    color: {ip['text']};
+    border: 1px solid {ip['border']};
+}}
+QCalendarWidget QHeaderView::section {{
+    background: {p['bg']};
+    color: {p['muted']};
+    border: none;
+    padding: 4px;
+}}
+QScrollBar:vertical {{
+    background: {p['bg']};
+    width: 12px;
+    margin: 0;
+}}
+QScrollBar::handle:vertical {{
+    background: {p['border']};
+    border-radius: 6px;
+    min-height: 24px;
+}}
+QScrollBar::handle:vertical:hover {{
+    background: {p['muted']};
+}}
+QScrollBar:horizontal {{
+    background: {p['bg']};
+    height: 12px;
+    margin: 0;
+}}
+QScrollBar::handle:horizontal {{
+    background: {p['border']};
+    border-radius: 6px;
+    min-width: 24px;
+}}
+QScrollBar::handle:horizontal:hover {{
+    background: {p['muted']};
+}}
+QScrollBar::add-line, QScrollBar::sub-line {{
+    height: 0;
+    width: 0;
+}}
+QScrollBar::add-page, QScrollBar::sub-page {{
+    background: transparent;
+}}
 """
 
 

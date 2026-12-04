@@ -18,6 +18,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from api_client import ApiError
 from gui.components.data_table import DataTable
+from gui.styles.theme import palette, theme_signal
 
 
 def calculate_grade_preview(score, maximum_score):
@@ -49,7 +50,7 @@ class ResultDialog(QDialog):
 
         # Student section
         student_group = QLabel("Student Selection")
-        student_group.setStyleSheet("font-weight: 600; font-size: 13px; color: #172033;")
+        self.student_group = student_group
         layout.addWidget(student_group)
 
         form = QFormLayout()
@@ -71,22 +72,19 @@ class ResultDialog(QDialog):
 
         # Student info display (read-only)
         self.student_admission = QLabel("-")
-        self.student_admission.setStyleSheet("color: #64748B; font-family: monospace;")
         form.addRow("Admission No.:", self.student_admission)
 
         self.student_name = QLabel("-")
-        self.student_name.setStyleSheet("color: #64748B;")
         form.addRow("Full Name:", self.student_name)
 
         self.student_programme = QLabel("-")
-        self.student_programme.setStyleSheet("color: #64748B;")
         form.addRow("Programme:", self.student_programme)
 
         layout.addLayout(form)
 
         # Examination section
         exam_group = QLabel("Examination Selection")
-        exam_group.setStyleSheet("font-weight: 600; font-size: 13px; color: #172033; margin-top: 8px;")
+        self.exam_group = exam_group
         layout.addWidget(exam_group)
 
         exam_form = QFormLayout()
@@ -101,22 +99,19 @@ class ResultDialog(QDialog):
         exam_form.addRow("Examination:", self.examination)
 
         self.exam_max_score = QLabel("-")
-        self.exam_max_score.setStyleSheet("color: #64748B; font-weight: 600;")
         exam_form.addRow("Max Score:", self.exam_max_score)
 
         self.exam_module = QLabel("-")
-        self.exam_module.setStyleSheet("color: #64748B;")
         exam_form.addRow("Module:", self.exam_module)
 
         self.exam_type = QLabel("-")
-        self.exam_type.setStyleSheet("color: #64748B;")
         exam_form.addRow("Type:", self.exam_type)
 
         layout.addLayout(exam_form)
 
         # Score and Grade section
         score_group = QLabel("Score Entry")
-        score_group.setStyleSheet("font-weight: 600; font-size: 13px; color: #172033; margin-top: 8px;")
+        self.score_group = score_group
         layout.addWidget(score_group)
 
         score_form = QFormLayout()
@@ -135,7 +130,6 @@ class ResultDialog(QDialog):
         score_form.addRow("Score:", self.score)
 
         self.grade_preview = QLabel("-")
-        self.grade_preview.setStyleSheet("font-size: 18px; font-weight: 700; color: #2563EB;")
         score_form.addRow("Grade Preview:", self.grade_preview)
 
         layout.addLayout(score_form)
@@ -180,6 +174,37 @@ class ResultDialog(QDialog):
         buttons.accepted.connect(self._validate_and_accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+        theme_signal.changed.connect(self._refresh_styles)
+        self._refresh_styles()
+
+    def _refresh_styles(self, _name=None):
+        p = palette()
+        self.student_group.setStyleSheet(
+            f"font-weight: 600; font-size: 13px; color: {p['text']};"
+        )
+        self.exam_group.setStyleSheet(
+            f"font-weight: 600; font-size: 13px; color: {p['text']}; margin-top: 8px;"
+        )
+        self.score_group.setStyleSheet(
+            f"font-weight: 600; font-size: 13px; color: {p['text']}; margin-top: 8px;"
+        )
+        for label in (
+            self.student_name,
+            self.student_programme,
+            self.exam_module,
+            self.exam_type,
+        ):
+            label.setStyleSheet(f"color: {p['muted']};")
+        self.student_admission.setStyleSheet(
+            f"color: {p['muted']}; font-family: monospace;"
+        )
+        self.exam_max_score.setStyleSheet(
+            f"color: {p['muted']}; font-weight: 600;"
+        )
+        self.grade_preview.setStyleSheet(
+            f"font-size: 18px; font-weight: 700; color: {p['primary']};"
+        )
 
     def _populate_students(self, students):
         current_data = self.student.currentData()
